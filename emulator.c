@@ -19,7 +19,7 @@ HWND g_hwnd;
 HDC g_paintHDC = NULL;
 display_mode_t g_display_mode = MODE_CALENDAR;  // Default to calendar mode
 BOOL g_bwr_mode = TRUE;                         // Default to BWR mode
-uint8_t g_week_start = 0;                       // Default week start (0=Sunday, 1=Monday, etc.)
+uint8_t g_week_start = 1;                       // Default week start (0=Sunday, 1=Monday, etc.)
 time_t g_display_time;
 struct tm g_tm_time;
 

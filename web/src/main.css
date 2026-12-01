@@ -99,6 +99,40 @@ select {
     box-sizing: border-box;
 }
 
+input[type=checkbox] {
+    position: relative;
+    flex: none;
+    width: 2.75rem;
+    height: 1.5rem;
+    margin: 0 6px 0 0;
+    border-radius: 1rem;
+    background-color: #ced4da;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    transition: background-color .2s;
+}
+
+input[type=checkbox]::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    background-color: #fff;
+    transition: transform .2s;
+}
+
+input[type=checkbox]:checked {
+    background-color: var(--primary-color);
+}
+
+input[type=checkbox]:checked::before {
+    transform: translateX(1.25rem);
+}
+
 input[type=file] {
     font-size: 1rem;
     font-weight: 400;
@@ -139,6 +173,13 @@ select:disabled {
 label {
     margin-right: 4px;
     white-space: nowrap;
+}
+
+label:has(input[type=checkbox]) {
+    display: inline-flex;
+    align-items: center;
+    margin-bottom: 5px;
+    font-size: 0.9rem;
 }
 
 .main {
@@ -514,6 +555,157 @@ body.dark-mode .tool-button.active {
     background-color: var(--primary-color);
     color: white;
     border-color: var(--primary-hover);
+}
+
+.warning {
+    color: #ff0000 !important;
+    font-weight: bold;
+}
+
+#memotext {
+    font-family: Arial, 'Microsoft YaHei', sans-serif;
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    resize: vertical;
+    min-height: 100px;
+}
+
+#memotext:focus {
+    outline: none;
+    border-color: #007bff;
+    box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
+}
+
+.memo-toolbar {
+    margin-top: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+fieldset:has(#memotext) .tool-button {
+    width: auto;
+    height: auto;
+    display: inline-block;
+    font-size: inherit;
+    margin-right: 5px;
+    padding: 5px 8px;
+    font-weight: bold;
+    border: 1px solid #ddd;
+    border-radius: 3px;
+    background-color: white;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+fieldset:has(#memotext) .tool-button:hover {
+    background-color: #f0f0f0;
+}
+
+#memo-preview {
+    margin-top: 15px;
+    background-color: #f9f9f9;
+    border-radius: 8px;
+    padding: 10px;
+    transition: all 0.3s ease;
+}
+
+#memo-preview-content {
+    overflow: auto;
+    max-height: 300px;
+}
+
+.xiaohongshu-theme {
+    border: 2px solid #ff2442;
+    border-radius: 10px;
+    padding: 15px;
+    background-color: white;
+}
+
+.xiaohongshu-title {
+    color: #ff2442;
+    text-align: center;
+    font-weight: bold;
+    margin-bottom: 15px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid #ff2442;
+}
+
+.xiaohongshu-bullet {
+    color: #ff2442;
+    font-weight: bold;
+}
+
+.xiaohongshu-hr {
+    border: 0;
+    height: 2px;
+    background-color: #ff2442;
+    margin: 15px 0;
+}
+
+.xiaohongshu-tag {
+    display: inline-block;
+    background-color: #ffebee;
+    color: #ff2442;
+    padding: 3px 8px;
+    border-radius: 4px;
+    margin-right: 5px;
+    font-size: 0.9em;
+}
+
+.xiaohongshu-checkbox {
+    accent-color: #ff2442;
+}
+
+.elegant-theme {
+    border: 1px solid #000;
+    border-radius: 5px;
+    padding: 15px;
+    background-color: white;
+}
+
+.elegant-title {
+    border-bottom: 1px solid #000;
+    padding-bottom: 10px;
+    margin-bottom: 15px;
+}
+
+.highlight-theme {
+    border-left: 5px solid #ff2442;
+    padding: 15px;
+    background-color: white;
+}
+
+.highlight-title {
+    background-color: #000;
+    color: white;
+    padding: 5px 10px;
+    margin: -15px -15px 15px -15px;
+}
+
+#memo-preview input[type=checkbox] {
+    width: auto;
+    height: auto;
+    margin: 0 4px 0 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    appearance: auto;
+    -webkit-appearance: checkbox;
+    vertical-align: middle;
+}
+
+#memo-preview input[type=checkbox]::before {
+    content: none;
+}
+
+#memo-preview input[type=checkbox]:checked {
+    background: none;
+}
+
+#memo-preview input[type=checkbox]:checked::before {
+    transform: none;
 }
 
 .gallery-item {

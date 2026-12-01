@@ -3,6 +3,7 @@ import { adjustContrast, ditherImage, decodeProcessedData, processImageData } fr
 import { PaintManager } from './paint.js';
 import { CropManager } from './crop.js';
 import { rleCompressMTU } from './rle.js';
+import { MemoManager } from './memo.js';
 import { refreshGallery, uploadImage, uploadRle, formatStorage, handleFileMessage } from './gallery.js';
 import { Dfu, enterDfuMode } from './dfu.js';
 
@@ -10,7 +11,7 @@ let bleDevice, gattServer, inBootloader;
 let epdService, epdCharacteristic;
 let startTime, msgIndex, appVersion;
 let canvas, ctx, textDecoder;
-let paintManager, cropManager;
+let paintManager, cropManager, memoManager;
 let rleSupport;
 let gallerySupported = false;
 
@@ -492,6 +493,7 @@ function updateButtonStatus(forceDisabled = false) {
   document.getElementById("gallerymodebutton").disabled = status;
   document.getElementById("clearscreenbutton").disabled = status;
   document.getElementById("sendimgbutton").disabled = status;
+  document.getElementById("sendmemobutton").disabled = status;
   document.getElementById("savegallerybutton").disabled = status;
   document.getElementById("updatefirmwarebutton").disabled = status;
   document.getElementById("setDriverbutton").disabled = status;
@@ -514,11 +516,16 @@ async function preConnect() {
   }
   else {
     resetVariables();
+    const options = {
+      optionalServices: ['62750001-d828-918d-fb46-b6c11c675aec', '0000fe59-0000-1000-8000-00805f9b34fb']
+    };
+    if (document.getElementById('devicefilter').checked) {
+      options.filters = [{ namePrefix: 'NRF_EPD' }];
+    } else {
+      options.acceptAllDevices = true;
+    }
     try {
-      bleDevice = await navigator.bluetooth.requestDevice({
-        optionalServices: ['62750001-d828-918d-fb46-b6c11c675aec', '0000fe59-0000-1000-8000-00805f9b34fb'],
-        acceptAllDevices: true
-      });
+      bleDevice = await navigator.bluetooth.requestDevice(options);
     } catch (e) {
       console.error(e);
       if (e.message) addLog("requestDevice: " + e.message);
@@ -625,16 +632,6 @@ async function connect() {
     addLog(`固件版本: 0x${appVersion.toString(16)}`);
   } catch (e) {
     console.error(e);
-    appVersion = 0x15;
-  }
-
-  if (appVersion < 0x16) {
-    const oldURL = "https://tsl0922.github.io/EPD-nRF5/v1.5";
-    alert("!!!注意!!!\n当前固件版本过低，可能无法正常使用部分功能，建议升级到最新版本。");
-    if (confirm('是否访问旧版本上位机？')) location.href = oldURL;
-    setTimeout(() => {
-      addLog(`如遇到问题，可访问旧版本上位机: ${oldURL}`);
-    }, 500);
   }
 
   try {
@@ -705,6 +702,7 @@ export function setCanvasTitle(title) {
 }
 
 function updateImage() {
+  memoManager?.deactivate();
   const imageFile = document.getElementById('imageFile');
   if (imageFile.files.length == 0) {
     fillCanvas('white');
@@ -730,11 +728,13 @@ function updateImage() {
 function updateCanvasSize() {
   const selectedSizeName = document.getElementById('canvasSize').value;
   const selectedSize = canvasSizes.find(size => size.name === selectedSizeName);
+  const memoActive = memoManager?.isActive();
 
   canvas.width = selectedSize.width;
   canvas.height = selectedSize.height;
 
   updateImage();
+  if (memoActive) memoManager.handleCanvasSizeChange(true);
 }
 
 function updateDitcherOptions() {
@@ -776,6 +776,7 @@ function rotateCanvas() {
   paintManager.clearHistory(); // Clear history as canvas size changed
   paintManager.clearElements(); // Clear stored text positions and line segments
   paintManager.saveToHistory(); // Save rotated canvas to history
+  memoManager?.deactivate();
 }
 
 function clearCanvas() {
@@ -784,6 +785,7 @@ function clearCanvas() {
     paintManager.clearElements(); // Clear stored text positions and line segments
     if (cropManager.isCropMode()) cropManager.exitCropMode();
     paintManager.saveToHistory(); // Save cleared canvas to history
+    memoManager?.deactivate();
     return true;
   }
   return false;
@@ -829,6 +831,9 @@ function initEventHandlers() {
 
   document.getElementById('connectbutton').addEventListener('click', preConnect);
   document.getElementById('reconnectbutton').addEventListener('click', reConnect);
+  document.getElementById('devicefilter').addEventListener('change', (e) => {
+    addLog(e.target.checked ? '仅显示 NRF_EPD 设备' : '显示全部蓝牙设备');
+  });
   document.getElementById('clearlogbutton').addEventListener('click', clearLog);
   document.getElementById('epddriver').addEventListener('change', updateDitcherOptions);
   document.getElementById('setDriverbutton').addEventListener('click', setDriver);
@@ -858,10 +863,6 @@ function initEventHandlers() {
 
   document.getElementById('updatefirmwarebutton').addEventListener('click', updateFirmware);
   document.getElementById('selectdfubutton').addEventListener('click', selectDfu);
-
-  document.getElementById('qq-link').addEventListener('click', (e) => {
-    if (!confirm('本群是此开源固件作者的技术交流群\n如果你购买了成品，请找卖家提供售后！')) e.preventDefault();
-  });
 }
 
 function checkDebugMode() {
@@ -891,6 +892,15 @@ function init() {
 
   paintManager = new PaintManager(canvas, ctx);
   cropManager = new CropManager(canvas, ctx, paintManager);
+  memoManager = new MemoManager({
+    canvas,
+    ctx,
+    paintManager,
+    cropManager,
+    sendImage: sendimg,
+    addLog,
+  });
+  memoManager.init();
 
   onNotify(handleFileMessage);
   onNotify(handleDeviceMessage);

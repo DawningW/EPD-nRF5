@@ -17,6 +17,7 @@
 				<div class="flex-group">
 					<button id="connectbutton" type="button" class="primary">连接</button>
 					<button id="reconnectbutton" type="button" class="secondary">重连</button>
+					<label><input type="checkbox" id="devicefilter" checked> 仅显示墨水屏设备</label>
 					<button id="clearlogbutton" type="button" class="secondary">清空日志</button>
 				</div>
 				<div class="flex-group right debug">
@@ -61,6 +62,84 @@
 				<div class="flex-group right debug">
 					<input type="text" id="cmdTXT" value="">
 					<button id="sendcmdbutton" type="button" class="primary">发送命令</button>
+				</div>
+			</div>
+		</fieldset>
+		<fieldset>
+			<legend>备忘录</legend>
+			<div class="flex-container">
+				<div class="flex-group" style="width: 100%;">
+					<label for="memofontsize">字体大小:</label>
+					<select id="memofontsize">
+						<option value="16">小(16)</option>
+						<option value="24" selected>中(24)</option>
+						<option value="32">大(32)</option>
+					</select>
+					<label for="memofont">字体:</label>
+					<select id="memofont">
+						<option value="Arial">Arial</option>
+						<option value="sans-serif">Sans-serif</option>
+						<option value="monospace">等宽</option>
+						<option value="SimSun">宋体</option>
+						<option value="SimHei">黑体</option>
+						<option value="Microsoft YaHei" selected>微软雅黑</option>
+					</select>
+					<label for="memotemplate">模板:</label>
+					<select id="memotemplate">
+						<option value="">选择模板...</option>
+						<option value="todo">待办事项</option>
+						<option value="notes">会议笔记</option>
+						<option value="shopping">购物清单</option>
+						<option value="xiaohongshu">小红书风格</option>
+					</select>
+				</div>
+				<div class="flex-group" style="width: 100%;">
+					<label for="memotheme">主题风格:</label>
+					<select id="memotheme">
+						<option value="simple">简约风格</option>
+						<option value="xiaohongshu" selected>小红书风格</option>
+						<option value="elegant">优雅边框</option>
+						<option value="highlight">重点标记</option>
+					</select>
+				</div>
+				<div class="flex-group" style="width: 100%;">
+					<button type="button" class="tool-button" data-memo-format="bold" title="粗体">B</button>
+					<button type="button" class="tool-button" data-memo-format="italic" title="斜体">I</button>
+					<button type="button" class="tool-button" data-memo-format="underline" title="下划线">U</button>
+					<button type="button" class="tool-button" data-memo-format="red" title="红色文字" style="color: red;">R</button>
+					<button type="button" class="tool-button" data-memo-format="bullet" title="项目符号">•</button>
+					<button type="button" class="tool-button" data-memo-format="number" title="编号列表">1.</button>
+					<button type="button" class="tool-button" data-memo-format="checkbox" title="复选框">☐</button>
+					<button type="button" class="tool-button" data-memo-format="redcheckbox" title="红色复选框" style="color: red;">☐</button>
+					<button type="button" class="tool-button" data-memo-format="today" title="插入日期">📅</button>
+					<button type="button" class="tool-button" data-memo-format="line" title="分隔线">―</button>
+				</div>
+				<div class="flex-group" style="width: 100%;">
+					<label for="memotitle">标题:</label>
+					<input type="text" id="memotitle" placeholder="备忘录标题（可选）" style="width: 60%;">
+					<select id="titleposition" style="width: 30%;">
+						<option value="top">顶部居中</option>
+						<option value="top-left">顶部靠左</option>
+						<option value="top-right">顶部靠右</option>
+					</select>
+				</div>
+				<div class="flex-group" style="width: 100%; position: relative;">
+					<textarea id="memotext" rows="5" style="width: 100%;" placeholder="请在此输入备忘录内容..."></textarea>
+					<div style="text-align: right; font-size: 12px; color: #666;">
+						<span id="charcount">0/1024</span>
+					</div>
+				</div>
+				<div class="flex-group">
+					<button id="clearmemobutton" type="button" class="secondary">清空</button>
+					<button id="previewmemobutton" type="button" class="secondary">预览效果</button>
+					<button id="sendmemobutton" type="button" class="primary">发送备忘录</button>
+				</div>
+				<div class="flex-group" style="width: 100%; margin-top: 10px; font-size: 0.9em;">
+					<span style="color: #666;">提示: 点击"预览效果"可同时渲染到画布，点击"发送备忘录"将发送到墨水屏</span>
+				</div>
+				<div id="memo-preview" style="display: none; margin-top: 10px; border: 1px solid #ddd; padding: 10px; width: 100%;">
+					<h4>预览效果</h4>
+					<div id="memo-preview-content"></div>
 				</div>
 			</div>
 		</fieldset>
@@ -269,23 +348,13 @@
 			</div>
 		</fieldset>
 		<div class="footer">
-			<span class="copy">&copy; 2025 tsl0922.</span>
+			<span class="copy">&copy; 2025-2026 tsl0922. Modified by QingChenW.</span>
 			<span class="links">
-				<a href="https://github.com/tsl0922/EPD-nRF5">Github</a>
-				<a href="https://qm.qq.com/q/SckzhfDxuu" id="qq-link">交流群</a>
+				<a href="https://github.com/DawningW/EPD-nRF5">Github</a>
 				<a href="?debug=true" id="debug-toggle">开发模式</a>
 			</span>
 		</div>
 	</div>
-	<script>
-		var _hmt = _hmt || [];
-		(function () {
-			var hm = document.createElement("script");
-			hm.src = "https://hm.baidu.com/hm.js?c5949ebea1f35f725f7b05fcce462b61";
-			var s = document.getElementsByTagName("script")[0];
-			s.parentNode.insertBefore(hm, s);
-		})();
-	</script>
 </body>
 
 </html>

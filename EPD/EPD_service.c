@@ -656,7 +656,7 @@ uint32_t ble_epd_init(ble_epd_t* p_epd) {
         memcpy(&p_epd->config, cfg, sizeof(cfg));
 #endif
         if (p_epd->config.display_mode == 0xFF) p_epd->config.display_mode = MODE_CALENDAR;
-        if (p_epd->config.week_start == 0xFF) p_epd->config.week_start = 0;
+        if (p_epd->config.week_start == 0xFF) p_epd->config.week_start = 1;
         epd_config_write(&p_epd->config);
     }
 
