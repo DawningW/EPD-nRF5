@@ -1,9 +1,8 @@
 # EPD-nRF5
 
-当前分支 `custom` 为定制化分支，默认启用相册模式，新增备忘录功能，并包含默认周一、设备过滤、仅启用 `SSD1619 4.2" BWR` 屏幕驱动等修改。
+`main` 为定制化主分支，用于日常开发和同步上游更新。默认启用相册模式，新增备忘录功能，并包含默认周一、设备过滤、仅启用 `SSD1619 4.2" BWR` 屏幕驱动等修改。
 
 - 上游分支：[tsl0922/EPD-nRF5](https://github.com/tsl0922/EPD-nRF5)
-- 仅包含相册功能并同步上游修改的分支：[`dev`](https://github.com/DawningW/EPD-nRF5/tree/dev)
 
 E-paper display calendar firmware with support for Chinese lunar calendar, solar terms, and holiday schedules. It can also transmit images via Bluetooth to the e-paper display for use as a digital photo frame. The calendar interface is adapted for common 4.2-inch and 7.5-inch e-paper resolutions, and the same firmware can drive different screen sizes (screen size and driver can be switched online through the web interface).
 
