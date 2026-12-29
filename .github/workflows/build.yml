@@ -6,35 +6,6 @@ on:
   workflow_dispatch:
 
 jobs:
-  nrf51:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Install ARM GCC
-        uses: carlosperate/arm-none-eabi-gcc-action@v1
-        id: arm-none-eabi-gcc-action
-        with:
-          release: '4.9-2015-q3'
-      - name: Build
-        run: |
-          gcc_path=${{ steps.arm-none-eabi-gcc-action.outputs.path }}
-          sudo ln -s `dirname ${gcc_path}` /usr/local/gcc-arm-none-eabi-4_9-2015q3
-          cp Makefile.nRF51 Makefile
-          make
-      - name: Codesize
-        run: /usr/local/gcc-arm-none-eabi-4_9-2015q3/bin/arm-none-eabi-size _build/nrf51822_xxaa.out > nrf51822_xxaa.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: nrf51822_xxaa
-          path: |
-            _build/nrf51822_xxaa.hex
-            SDK/12.3.0_d7731ad/components/softdevice/s130/hex/s130_nrf51_2.0.1_softdevice.hex
-      - uses: actions/upload-artifact@v4
-        with:
-          name: codesize-nrf51
-          path: nrf51822_xxaa.txt
-
   nrf52:
     runs-on: ubuntu-latest
     steps:
@@ -132,7 +103,7 @@ jobs:
           path: emulator.exe
 
   codesize:
-    needs: [nrf51, nrf52, nrf52-gallery]
+    needs: [nrf52, nrf52-gallery]
     runs-on: ubuntu-latest
     permissions:
       contents: write
