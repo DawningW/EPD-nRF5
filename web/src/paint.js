@@ -193,6 +193,8 @@ export class PaintManager {
   }
 
   handleKeyboard(e) {
+    if (e.target.matches('input, textarea')) return;
+
     // Ctrl+Z or Cmd+Z for undo
     if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
       e.preventDefault();

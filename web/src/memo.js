@@ -1,11 +1,33 @@
-function escapeHtml(value) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+const sans = '"Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif';
+const handwriting = 'STKaiti, KaiTi, "Kaiti SC", "Songti SC", serif';
+
+function today(period) {
+  const date = new Date();
+  const weekday = '周' + '日一二三四五六'[date.getDay()];
+  return period ? weekday + period : `${date.getMonth() + 1} 月 ${date.getDate()} 日  ${weekday}`;
 }
+
+const templates = {
+  todo: {
+    title: '今日待办',
+    text: '[x] 09:00 整理昨晚的测试记录\n[x] 10:30 和小林确认外壳尺寸\n[ ] 11:30 寄出两台墨水屏样机\n[ ] 15:00 去花店取向日葵\n[ ] 16:30 取{生日蛋糕}和蜡烛\n[ ] 19:00 陪家人吃晚饭',
+  },
+  notes: {
+    title: '会议笔记',
+    text: '**主题**：\n**要点**：\n• \n• \n---\n**后续行动**\n[ ] \n[ ] ',
+  },
+  shopping: {
+    title: '周末采购',
+    text: '{菜市场} | {超市}\n[ ] 番茄  4 个 | [ ] 鸡蛋  1 盒\n[ ] 里脊肉  1 斤 | [ ] 鲜牛奶  2 瓶\n[ ] 土豆  3 个 | [ ] 抽纸  1 提\n[ ] 小葱  1 把 | [ ] 洗洁精  1 瓶\n\n出门记得带上购物袋。',
+  },
+  message: {
+    title: '给小满的留言',
+    period: '早上',
+    text: '早餐在蒸锅里，热一下再吃。\n钥匙放在玄关的木盘里，\n蓝色雨伞挂在门后。\n\n{晚上七点}，我在地铁站 B 口\n等你，一起去吃火锅！',
+  },
+};
+
+const shortExample = '[x] 整理会议笔记\n[ ] 取{生日蛋糕}\n[ ] 买一束鲜花';
 
 export class MemoManager {
   constructor({ canvas, ctx, paintManager, cropManager, sendImage, addLog }) {
@@ -15,718 +37,536 @@ export class MemoManager {
     this.cropManager = cropManager;
     this.sendImage = sendImage;
     this.addLog = addLog;
-    this.active = false;
+    this.applied = null;
   }
 
   init() {
-    this.cacheElements();
-    this.bindEvents();
-    this.loadSavedMemo();
-    this.updateCharCount();
-  }
-
-  cacheElements() {
     this.fontSize = document.getElementById('memofontsize');
     this.font = document.getElementById('memofont');
     this.template = document.getElementById('memotemplate');
-    this.theme = document.getElementById('memotheme');
+    this.themes = document.querySelectorAll('#memotheme input');
     this.title = document.getElementById('memotitle');
+    this.date = document.getElementById('memodate');
     this.titleposition = document.getElementById('titleposition');
     this.textarea = document.getElementById('memotext');
     this.charcount = document.getElementById('charcount');
-    this.clearButton = document.getElementById('clearmemobutton');
-    this.previewButton = document.getElementById('previewmemobutton');
-    this.sendButton = document.getElementById('sendmemobutton');
-    this.preview = document.getElementById('memo-preview');
-    this.previewContent = document.getElementById('memo-preview-content');
-  }
+    this.preview = document.getElementById('memo-preview-content');
+    this.status = document.getElementById('memo-status');
+    const previewFields = [this.fontSize, this.font, this.title, this.date, this.titleposition, this.textarea];
+    this.fields = [...previewFields, this.template];
+    this.loadSavedMemo();
 
-  bindEvents() {
-    this.textarea.addEventListener('input', () => this.updateCharCount());
+    for (const radio of this.themes) {
+      renderMemo(radio.nextElementSibling, {
+        theme: radio.value, title: templates.todo.title, fontSize: 40, text: shortExample,
+      });
+    }
+    for (const field of [...previewFields, ...this.themes]) {
+      field.addEventListener('input', () => this.updatePreview());
+    }
     this.template.addEventListener('change', () => this.applyTemplate());
-    this.theme.addEventListener('change', () => this.previewMemo());
-    this.clearButton.addEventListener('click', () => this.clearMemo());
-    this.previewButton.addEventListener('click', () => this.previewMemo());
-    this.sendButton.addEventListener('click', () => this.sendMemo());
-
+    document.getElementById('clearmemobutton').addEventListener('click', () => this.clearMemo());
+    document.getElementById('previewmemobutton').addEventListener('click', () => this.renderToCanvas());
+    document.getElementById('sendmemobutton').addEventListener('click', () => this.sendMemo());
     document.querySelectorAll('[data-memo-format]').forEach((button) => {
       button.addEventListener('click', () => this.applyFormat(button.dataset.memoFormat));
     });
+    this.handleCanvasSizeChange();
   }
 
   isActive() {
-    return this.active;
+    return Boolean(this.applied);
   }
 
   deactivate() {
-    this.active = false;
+    this.applied = null;
   }
 
   hasContent() {
-    return Boolean(this.textarea.value || this.title.value);
+    return Boolean(this.textarea.value.trim() || this.title.value.trim());
   }
 
-  handleCanvasSizeChange(force = false) {
-    if ((force || this.active) && this.hasContent()) {
-      this.renderToCanvas();
+  handleCanvasSizeChange() {
+    this.preview.width = this.canvas.width;
+    this.preview.height = this.canvas.height;
+    if (this.applied) {
+      this.paintManager.clearHistory();
+      this.paintManager.clearElements();
+      if (renderMemo(this.preview, this.applied)) {
+        this.ctx.drawImage(this.preview, 0, 0);
+      } else {
+        this.ctx.fillStyle = 'white';
+        this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        this.addLog('已应用的备忘录超出新画布，请调整内容后重新应用');
+      }
+      this.paintManager.saveToHistory();
     }
-  }
-
-  updateCharCount() {
-    const memotext = this.textarea.value;
-    const charcount = memotext.length;
-    this.charcount.textContent = `${charcount}/1024`;
-
-    if (charcount > 1024) {
-      this.charcount.classList.add('warning');
-    } else {
-      this.charcount.classList.remove('warning');
-    }
+    this.updatePreview();
   }
 
   applyFormat(format) {
     const textarea = this.textarea;
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const selectedText = textarea.value.substring(start, end);
-    let replacement = '';
-
-    switch (format) {
-      case 'bold':
-        replacement = `**${selectedText}**`;
-        break;
-      case 'italic':
-        replacement = `*${selectedText}*`;
-        break;
-      case 'underline':
-        replacement = `_${selectedText}_`;
-        break;
-      case 'red':
-        replacement = `{${selectedText}}`;
-        break;
-      case 'bullet':
-        if (selectedText.includes('\n')) {
-          replacement = selectedText.split('\n').map(line => `• ${line}`).join('\n');
-        } else {
-          replacement = `• ${selectedText}`;
-        }
-        break;
-      case 'number':
-        if (selectedText.includes('\n')) {
-          replacement = selectedText.split('\n').map((line, i) => `${i + 1}. ${line}`).join('\n');
-        } else {
-          replacement = `1. ${selectedText}`;
-        }
-        break;
-      case 'checkbox':
-        if (selectedText.includes('\n')) {
-          replacement = selectedText.split('\n').map(line => `[ ] ${line}`).join('\n');
-        } else {
-          replacement = `[ ] ${selectedText}`;
-        }
-        break;
-      case 'redcheckbox':
-        if (selectedText.includes('\n')) {
-          replacement = selectedText.split('\n').map(line => `[r] ${line}`).join('\n');
-        } else {
-          replacement = `[r] ${selectedText}`;
-        }
-        break;
-      case 'today': {
-        const today = new Date();
-        replacement = today.toLocaleDateString();
-        break;
-      }
-      case 'line':
-        replacement = '\n---\n';
-        break;
-      default:
-        break;
+    let start = textarea.selectionStart;
+    let end = textarea.selectionEnd;
+    const styles = { bold: '**', italic: '*', underline: '_', red: '{' };
+    const markers = { bullet: '•', checkbox: '[ ]', checked: '[x]', redcheckbox: '[r]' };
+    const wrap = styles[format];
+    if (markers[format] || format === 'number') {
+      const before = textarea.value.slice(0, start);
+      const line = before.lastIndexOf('\n') + 1;
+      const column = before.lastIndexOf(' | ');
+      start = column < line ? line : column + 3;
+      if (end > start && textarea.value[end - 1] === '\n') end--;
+      const next = textarea.value.slice(end).search(/\n| \| /);
+      end = next < 0 ? textarea.value.length : end + next;
     }
-
-    textarea.value =
-      textarea.value.substring(0, start) +
-      replacement +
-      textarea.value.substring(end);
-
-    textarea.selectionStart = start + replacement.length;
-    textarea.selectionEnd = start + replacement.length;
+    const selectedText = textarea.value.slice(start, end);
+    let replacement;
+    if (format === 'today') {
+      replacement = new Date().toLocaleDateString();
+    } else if (format === 'line') {
+      replacement = '\n---\n';
+    } else {
+      replacement = selectedText.split('\n').map((line, i) => {
+        if (wrap) return wrap + line + (format === 'red' ? '}' : wrap);
+        const marker = format === 'number' ? `${i + 1}.` : markers[format];
+        return marker + ' ' + line.replace(/^(?:\[[ xXr]\]|•|\d+\.)(?:\s+|$)/, '');
+      }).join('\n');
+    }
+    textarea.setRangeText(replacement, start, end, 'end');
+    if (wrap && !selectedText) textarea.setSelectionRange(start + wrap.length, start + wrap.length);
     textarea.focus();
-    this.updateCharCount();
+    this.updatePreview();
   }
 
   applyTemplate() {
-    const template = this.template.value;
-    const memotext = this.textarea;
-    const memotitle = this.title;
-    const memotheme = this.theme;
-
-    if (!template) return;
-
-    if ((memotext.value || memotitle.value) && !confirm('将覆盖当前内容，是否继续？')) {
-      this.template.value = '';
+    const current = templates[this.draft.template];
+    const edited = current
+      ? this.title.value !== current.title || this.textarea.value !== current.text || this.date.value !== today(current.period)
+      : this.hasContent() || this.date.value.trim();
+    if (edited && !confirm('将覆盖当前内容，是否继续？')) {
+      this.template.value = this.draft.template;
       return;
     }
 
-    const today = new Date().toLocaleDateString();
-    const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
-    const weekday = weekdays[new Date().getDay()];
-
-    switch (template) {
-      case 'todo':
-        memotitle.value = '今日待办';
-        memotext.value = `[ ] 1. \n[ ] 2. \n[ ] 3. \n[ ] 4. \n[ ] 5. \n\n日期：${today}`;
-        break;
-      case 'notes':
-        memotitle.value = '会议笔记';
-        memotext.value = `日期：${today}\n\n主题：\n\n要点：\n• \n• \n• \n\n后续行动：\n• `;
-        break;
-      case 'shopping':
-        memotitle.value = '购物清单';
-        memotext.value = '[ ] 1. \n[ ] 2. \n[ ] 3. \n[ ] 4. \n[ ] 5. \n\n备注：';
-        break;
-      case 'xiaohongshu':
-        memotheme.value = 'xiaohongshu';
-        memotitle.value = '✨ 今日记录 ✨';
-        memotext.value =
-          '---\n\n' +
-          `{📅 ${today} ${weekday}}\n\n` +
-          '• 今日心情\n\n' +
-          '[r] 记录美好生活瞬间\n\n' +
-          '• 今日计划\n\n' +
-          '[ ] 早起晨练\n' +
-          '[ ] 阅读30分钟\n' +
-          '[ ] 准时吃饭\n\n' +
-          '• 今日感悟\n\n' +
-          '{心情不好的时候喝杯奶茶会好很多～}\n\n' +
-          '---\n\n' +
-          '**关键词**：#生活记录 #每日计划 #心情日记';
-        break;
-      default:
-        break;
-    }
-
-    this.template.value = '';
-    this.updateCharCount();
-    this.previewMemo();
+    const template = templates[this.template.value];
+    this.title.value = template.title;
+    this.textarea.value = template.text;
+    this.date.value = today(template.period);
+    this.updatePreview();
   }
 
   clearMemo() {
-    if (confirm('确定要清空备忘录内容吗？')) {
-      this.textarea.value = '';
-      this.updateCharCount();
-    }
+    if (!confirm('确定要清空备忘录内容吗？')) return;
+    this.template.value = '';
+    this.textarea.value = '';
+    this.title.value = '';
+    this.date.value = '';
+    this.deactivate();
+    this.updatePreview();
+    this.saveMemo();
   }
 
-  previewMemo() {
-    const memotext = this.textarea.value;
-    const memotitle = this.title.value;
-    const previewDiv = this.preview;
-    const previewContent = this.previewContent;
-    const theme = this.theme.value;
+  updatePreview() {
+    const count = this.textarea.value.length;
+    this.charcount.textContent = `${count}/1024`;
+    this.charcount.classList.toggle('warning', count > 1024);
+    const sample = !this.hasContent() && !this.date.value.trim();
+    const example = this.preview.width < 200 || this.preview.height < 160 ? shortExample : templates.todo.text;
+    this.draft = {
+      template: this.template.value,
+      theme: document.querySelector('#memotheme input:checked').value,
+      title: sample ? templates.todo.title : this.title.value,
+      text: sample ? example : this.textarea.value,
+      date: sample ? today() : this.date.value,
+      font: this.font.value,
+      fontSize: Number(this.fontSize.value),
+      titlePosition: this.titleposition.value,
+    };
+    this.fits = renderMemo(this.preview, this.draft);
+    this.status.classList.toggle('warning', !this.fits);
+    this.status.textContent = this.fits ? (sample ? '示例预览' : '') : '内容超出屏幕，请精简后再发送';
+  }
 
-    if (!memotext && !memotitle) {
+  renderToCanvas() {
+    if (!this.hasContent()) {
       alert('请先输入备忘录内容或标题');
-      return;
+      return false;
     }
-
-    let processedText = escapeHtml(memotext);
-    if (theme === 'xiaohongshu') {
-      processedText = processedText.replace(/#(\S+)/g, '<span class="xiaohongshu-tag">#$1</span>');
+    if (this.cropManager.isCropMode()) {
+      alert('请先完成图片裁剪！');
+      return false;
     }
-
-    let htmlContent = processedText
-      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*(.*?)\*/g, '<em>$1</em>')
-      .replace(/_(.*?)_/g, '<u>$1</u>')
-      .replace(/\{(.*?)\}/g, '<span style="color: red;">$1</span>')
-      .replace(/\[ \] (.*?)(?:\n|$)/g, theme === 'xiaohongshu' ?
-        '<div><input type="checkbox" class="xiaohongshu-checkbox" disabled> <span>$1</span></div>' :
-        '<div><input type="checkbox" disabled> $1</div>')
-      .replace(/\[x\] (.*?)(?:\n|$)/g, theme === 'xiaohongshu' ?
-        '<div><input type="checkbox" class="xiaohongshu-checkbox" checked disabled> <span>$1</span></div>' :
-        '<div><input type="checkbox" checked disabled> $1</div>')
-      .replace(/\[r\] (.*?)(?:\n|$)/g, '<div><input type="checkbox" disabled style="accent-color: red;"> <span style="color: red;">$1</span></div>')
-      .replace(/^• (.*?)(?:\n|$)/gm, theme === 'xiaohongshu' ?
-        '<li><span class="xiaohongshu-bullet">•</span> $1</li>' :
-        '<li>$1</li>')
-      .replace(/^(\d+)\. (.*?)(?:\n|$)/gm, theme === 'xiaohongshu' ?
-        '<li><span style="color: red;">$1.</span> $2</li>' :
-        '<li>$1. $2</li>')
-      .replace(/---/g, theme === 'xiaohongshu' ?
-        '<hr class="xiaohongshu-hr">' :
-        '<hr>')
-      .replace(/\n/g, '<br>');
-
-    htmlContent = htmlContent.replace(/<li>.*?<\/li>/g, match => {
-      if (match.includes('•')) {
-        return `<ul>${match}</ul>`;
-      } else if (/\d+\./.test(match)) {
-        return `<ol>${match}</ol>`;
-      }
-      return match;
-    });
-
-    let themeClass = '';
-    let titleClass = '';
-
-    switch (theme) {
-      case 'xiaohongshu':
-        themeClass = 'xiaohongshu-theme';
-        titleClass = 'xiaohongshu-title';
-        break;
-      case 'elegant':
-        themeClass = 'elegant-theme';
-        titleClass = 'elegant-title';
-        break;
-      case 'highlight':
-        themeClass = 'highlight-theme';
-        titleClass = 'highlight-title';
-        break;
-      default:
-        break;
+    if (!this.fits) {
+      this.addLog(this.status.textContent);
+      return false;
     }
-
-    let finalHtml = `<div class="${themeClass}">`;
-
-    if (memotitle) {
-      finalHtml += `<h3 class="${titleClass}">${escapeHtml(memotitle)}</h3>`;
-    }
-
-    finalHtml += htmlContent;
-
-    if (theme === 'xiaohongshu') {
-      finalHtml += '<div style="text-align: center; margin-top: 15px; color: #ff2442; font-size: 0.9em;">✨ 记录生活 ✨</div>';
-    }
-
-    finalHtml += '</div>';
-
-    previewContent.innerHTML = finalHtml;
-    previewDiv.style.display = 'block';
-
-    const fontSize = parseInt(this.fontSize.value);
-    if (!this.renderToCanvas(memotext, fontSize)) return;
-    this.addLog('备忘录已预览并渲染到画布！');
+    this.paintManager.setActiveTool(null, '');
+    this.paintManager.clearElements();
+    this.ctx.drawImage(this.preview, 0, 0);
+    this.paintManager.saveToHistory();
+    this.applied = this.draft;
+    this.addLog('备忘录已应用到画布');
+    return true;
   }
 
   async sendMemo() {
-    const memotext = this.textarea.value.trim();
-    if (!memotext) {
-      this.addLog('备忘录内容不能为空');
-      return;
-    }
-
-    const fontSize = parseInt(this.fontSize.value);
-    const memotitle = this.title.value;
-    const titleposition = this.titleposition.value;
-    const memofont = this.font.value;
-
-    this.saveMemo(memotext, fontSize, memotitle, titleposition, memofont);
-    if (!this.renderToCanvas(memotext, fontSize)) return;
+    if (!this.renderToCanvas()) return;
+    this.saveMemo();
     await this.sendImage();
   }
 
-  saveMemo(memotext, fontSize, memotitle, titleposition, memofont) {
+  saveMemo() {
     try {
-      localStorage.setItem('memotext', memotext);
-      localStorage.setItem('memofontsize', fontSize.toString());
-      localStorage.setItem('memotitle', memotitle);
-      localStorage.setItem('titleposition', titleposition);
-      localStorage.setItem('memofont', memofont);
+      for (const field of this.fields) localStorage.setItem(field.id, field.value);
+      localStorage.setItem('memotheme', this.draft.theme);
     } catch (error) {
       console.error(error);
-      this.addLog('无法保存备忘录到浏览器存储，但仍可继续发送。');
+      this.addLog('无法保存备忘录到浏览器存储。');
     }
   }
 
   loadSavedMemo() {
     try {
-      const savedText = localStorage.getItem('memotext');
-      const savedFontSize = localStorage.getItem('memofontsize');
-      const savedTitle = localStorage.getItem('memotitle');
-      const savedTitlePosition = localStorage.getItem('titleposition');
-      const savedFont = localStorage.getItem('memofont');
-
-      if (savedText) {
-        this.textarea.value = savedText;
-        this.updateCharCount();
+      for (const field of this.fields) {
+        const value = localStorage.getItem(field.id);
+        if (value !== null) field.value = value;
       }
-      if (savedFontSize) this.fontSize.value = savedFontSize;
-      if (savedTitle) this.title.value = savedTitle;
-      if (savedTitlePosition) this.titleposition.value = savedTitlePosition;
-      if (savedFont) this.font.value = savedFont;
+      const saved = localStorage.getItem('memotheme');
+      for (const radio of this.themes) {
+        if (radio.value === saved) radio.checked = true;
+      }
     } catch (error) {
       console.error(error);
     }
   }
+}
 
-  renderToCanvas(text = this.textarea.value, fontSize = parseInt(this.fontSize.value)) {
-    if (this.cropManager.isCropMode()) {
-      alert('请先完成图片裁剪！备忘录预览已取消。');
-      return false;
+function parseLine(text, column) {
+  if (text.trim() === '---') return { divider: true };
+
+  const prefix = text.match(/^(\[[ xrX]\]|•|\d+\.)(?:\s+|$)/)?.[0] || '';
+  const marker = prefix.trim().toLowerCase();
+  const body = text.slice(prefix.length);
+  const time = body.match(/^\d{1,2}:\d{2}(?=\s)/)?.[0];
+  const content = time ? body.slice(time.length).trimStart() : body;
+  const [label, amount] = column ? content.split(/\s{2,}(\d+(?:\.\d+)?\s*\S{0,3})\s*$/) : [content];
+  const parts = label.split(/(\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_|\{[^}]+\}|#[^\s#]+)/g);
+  const runs = [];
+  for (const [i, part] of parts.entries()) {
+    if (!part) continue;
+    const tag = i % 2 ? part[0] : '';
+    const bold = tag === '*' && part.startsWith('**');
+    const trim = bold ? 2 : tag && tag !== '#' ? 1 : 0;
+    runs.push({
+      text: trim ? part.slice(trim, -trim) : part,
+      bold,
+      italic: tag === '*' && !bold,
+      underline: tag === '_',
+      highlight: tag === '{' || tag === '#' || marker === '[r]',
+    });
+  }
+  return { marker, time, runs, amount };
+}
+
+function wrapText(ctx, text, width, offset = 0) {
+  let line = { text: '', width: 0 };
+  const lines = [line];
+  for (const [token] of text.matchAll(/(?:[a-zA-Z0-9]+(?:[.:'-][a-zA-Z0-9]+)*|.)[，。？！、；：）】」”]*/gsu)) {
+    const tokenWidth = ctx.measureText(token).width;
+    for (const part of tokenWidth > width ? token : [token]) {
+      const advance = part === token ? tokenWidth : ctx.measureText(part).width;
+      if (offset + line.width + advance > width + .1) {
+        line = { text: '', width: 0 };
+        lines.push(line);
+        offset = 0;
+        if (part === ' ') continue;
+      }
+      line.text += part;
+      line.width += advance;
     }
+  }
+  return lines;
+}
 
-    this.paintManager.setActiveTool(null, '');
-    this.paintManager.clearElements();
-    this.paintManager.clearHistory();
+function layoutHeader(ctx, options, page) {
+  const { title, date = '', titlePosition } = options;
+  const { margin, width, size, font, grid, hand } = page;
+  const titleSize = Math.round(size * (grid ? 1.5 : hand ? 1.45 : 1.3));
+  const dateSize = Math.max(11, Math.round(size * .77));
+  const titleFont = `${grid ? 900 : 760} ${titleSize}px ${font}`;
+  const dateFont = `500 ${dateSize}px ${font}`;
+  const alignRight = titlePosition === 'top-right';
+  const centered = titlePosition === 'top';
+  const right = margin + width;
+  const header = [];
+  let top = margin;
 
-    this.ctx.save();
-    this.renderMemoToCanvas(text, fontSize);
-    this.ctx.restore();
-
-    this.paintManager.saveToHistory();
-    this.active = true;
-    return true;
+  ctx.font = titleFont;
+  const titleWidth = ctx.measureText(title).width;
+  const titleLines = title ? wrapText(ctx, title, width) : [];
+  for (const line of titleLines) {
+    const x = centered ? margin + (width - line.width) / 2 : alignRight ? right - line.width : margin;
+    header.push({ font: titleFont, text: line.text, x, y: top + titleSize * .36 });
+    top += titleSize * 1.18;
   }
 
-  renderMemoToCanvas(text, fontSize) {
-    const canvas = this.canvas;
-    const ctx = this.ctx;
-    const canvasWidth = canvas.width;
-    const canvasHeight = canvas.height;
-
-    const fontSizeFactor = Math.min(canvasWidth / 400, canvasHeight / 300);
-    const adjustedFontSize = Math.max(12, Math.round(fontSize * fontSizeFactor));
-    const marginFactor = Math.min(canvasWidth / 400, canvasHeight / 300);
-    let margin = Math.max(10, Math.round(20 * marginFactor));
-
-    ctx.fillStyle = 'white';
-    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-
-    ctx.fillStyle = 'black';
-    const fontFamily = this.font.value;
-    ctx.font = `${adjustedFontSize}px ${fontFamily}`;
-    ctx.textBaseline = 'top';
-
-    const lineHeight = adjustedFontSize * 1.2;
-    const theme = this.theme.value;
-
-    if (theme === 'xiaohongshu') {
-      ctx.strokeStyle = 'red';
-      ctx.lineWidth = Math.max(2, Math.round(3 * marginFactor));
-      ctx.strokeRect(margin / 2, margin / 2, canvasWidth - margin, canvasHeight - margin);
-
-      ctx.font = `${adjustedFontSize * 0.8}px ${fontFamily}`;
-      ctx.fillStyle = 'red';
-      ctx.textAlign = 'center';
-      ctx.fillText('✨ 记录生活 ✨', canvasWidth / 2, canvasHeight - margin - adjustedFontSize);
-      ctx.textAlign = 'start';
-
-      const cornerSize = Math.max(4, Math.round(8 * marginFactor));
-      ctx.fillRect(margin / 2 - cornerSize / 2, margin / 2 - cornerSize / 2, cornerSize, cornerSize);
-      ctx.fillRect(canvasWidth - margin / 2 - cornerSize / 2, margin / 2 - cornerSize / 2, cornerSize, cornerSize);
-      ctx.fillRect(margin / 2 - cornerSize / 2, canvasHeight - margin / 2 - cornerSize / 2, cornerSize, cornerSize);
-      ctx.fillRect(canvasWidth - margin / 2 - cornerSize / 2, canvasHeight - margin / 2 - cornerSize / 2, cornerSize, cornerSize);
-    } else if (theme === 'elegant') {
-      ctx.strokeStyle = 'black';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(margin, margin, canvasWidth - margin * 2, canvasHeight - margin * 2);
-
-      const cornerSize = Math.max(5, Math.round(10 * marginFactor));
-      ctx.beginPath();
-      ctx.moveTo(margin - cornerSize / 2, margin);
-      ctx.lineTo(margin + cornerSize, margin);
-      ctx.moveTo(margin, margin - cornerSize / 2);
-      ctx.lineTo(margin, margin + cornerSize);
-      ctx.moveTo(canvasWidth - margin + cornerSize / 2, margin);
-      ctx.lineTo(canvasWidth - margin - cornerSize, margin);
-      ctx.moveTo(canvasWidth - margin, margin - cornerSize / 2);
-      ctx.lineTo(canvasWidth - margin, margin + cornerSize);
-      ctx.moveTo(margin - cornerSize / 2, canvasHeight - margin);
-      ctx.lineTo(margin + cornerSize, canvasHeight - margin);
-      ctx.moveTo(margin, canvasHeight - margin + cornerSize / 2);
-      ctx.lineTo(margin, canvasHeight - margin - cornerSize);
-      ctx.moveTo(canvasWidth - margin + cornerSize / 2, canvasHeight - margin);
-      ctx.lineTo(canvasWidth - margin - cornerSize, canvasHeight - margin);
-      ctx.moveTo(canvasWidth - margin, canvasHeight - margin + cornerSize / 2);
-      ctx.lineTo(canvasWidth - margin, canvasHeight - margin - cornerSize);
-      ctx.stroke();
-    } else if (theme === 'highlight') {
-      ctx.fillStyle = 'red';
-      const sidebarWidth = Math.max(3, Math.round(5 * marginFactor));
-      ctx.fillRect(margin, margin, sidebarWidth, canvasHeight - margin * 2);
-      margin += Math.max(8, Math.round(15 * marginFactor));
+  if (date) {
+    ctx.font = dateFont;
+    const gap = size * .36;
+    const space = (width - titleWidth) / (centered ? 2 : 1);
+    const sameLine = title && ctx.measureText(date).width + gap <= space;
+    for (const line of wrapText(ctx, date, width)) {
+      const x = alignRight ? margin : right - line.width;
+      const y = sameLine ? header[0].y : top + dateSize * .35;
+      header.push({ font: dateFont, text: line.text, x, y });
+      if (!sameLine) top += dateSize * 1.5;
     }
+  }
+  return { header, top: Math.round(top) };
+}
 
-    let y = margin;
+function layout(ctx, options, lines, size, scale) {
+  const { theme } = options;
+  const grid = theme === 'xiaohongshu';
+  const hand = theme === 'handwritten';
+  const font = options.font || (hand ? handwriting : sans);
+  const weight = hand ? 500 : grid ? 550 : 460;
+  const margin = Math.round(21 * scale);
+  const width = ctx.canvas.width - 2 * margin;
+  const lineHeight = Math.round(size * 1.54);
+  const page = { theme, grid, hand, font, size, margin, width };
+  const { header, top } = layoutHeader(ctx, options, page);
+  const rows = [];
+  const rules = [top];
+  let y = top;
+  const gutter = Math.round(size * 1.1);
 
-    const title = this.title.value;
-    if (title) {
-      const titleposition = this.titleposition.value;
-      const titleFontSize = adjustedFontSize * 1.5;
-
-      if (theme === 'xiaohongshu') {
-        ctx.font = `bold ${titleFontSize}px ${fontFamily}`;
-        ctx.fillStyle = 'red';
-      } else {
-        ctx.font = `bold ${titleFontSize}px ${fontFamily}`;
-        ctx.fillStyle = 'black';
-      }
-
-      const titleWidth = ctx.measureText(title).width;
-      let titleX = margin;
-
-      switch (titleposition) {
-        case 'top':
-          titleX = (canvasWidth - titleWidth) / 2;
-          break;
-        case 'top-right':
-          titleX = canvasWidth - margin - titleWidth;
-          break;
-        case 'top-left':
-        default:
-          titleX = margin;
-          break;
-      }
-
-      if (theme === 'xiaohongshu') {
-        const star = '✨';
-        const starWidth = ctx.measureText(star).width;
-        if (titleposition === 'top') {
-          ctx.fillText(star, titleX - starWidth - 10, y);
-          ctx.fillText(star, titleX + titleWidth + 10, y);
-        }
-      }
-
-      ctx.fillText(title, titleX, y);
-
-      if (theme === 'xiaohongshu') {
-        ctx.strokeStyle = 'red';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(margin, y + titleFontSize + 5);
-        ctx.lineTo(canvasWidth - margin, y + titleFontSize + 5);
-        ctx.stroke();
-      } else {
-        ctx.strokeStyle = 'black';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(margin, y + titleFontSize + 5);
-        ctx.lineTo(canvasWidth - margin, y + titleFontSize + 5);
-        ctx.stroke();
-      }
-
-      y += titleFontSize + 15;
-    }
-
-    ctx.font = `${adjustedFontSize}px ${fontFamily}`;
-    ctx.fillStyle = 'black';
-    ctx.strokeStyle = 'black';
-
-    const lines = text.split('\n');
-    const normalFont = `${adjustedFontSize}px ${fontFamily}`;
-    const boldFont = `bold ${adjustedFontSize}px ${fontFamily}`;
-    const italicFont = `italic ${adjustedFontSize}px ${fontFamily}`;
-    const boldItalicFont = `bold italic ${adjustedFontSize}px ${fontFamily}`;
-
-    const remainingHeight = canvasHeight - y - margin;
-    const totalLines = lines.length;
-    const adjustedLineHeight = remainingHeight / totalLines < lineHeight ?
-      Math.max(adjustedFontSize * 1.0, remainingHeight / totalLines * 0.95) :
-      lineHeight;
-
-    for (let i = 0; i < lines.length; i++) {
-      let line = lines[i];
-      let x = margin;
-
-      if (line.trim() === '---') {
-        ctx.strokeStyle = theme === 'xiaohongshu' ? 'red' : 'black';
-        ctx.lineWidth = theme === 'xiaohongshu' ? 2 : 1;
-        ctx.beginPath();
-        ctx.moveTo(margin, y + adjustedLineHeight / 2);
-        ctx.lineTo(canvasWidth - margin, y + adjustedLineHeight / 2);
-        ctx.stroke();
-        y += adjustedLineHeight;
+  for (const cells of lines) {
+    if (y > ctx.canvas.height) break;
+    const columnWidth = (width - gutter * (cells.length - 1)) / cells.length;
+    let bottom = y;
+    for (const [index, cell] of cells.entries()) {
+      const left = margin + index * (columnWidth + gutter);
+      const right = left + columnWidth;
+      let center = y + lineHeight / 2;
+      const row = { marker: cell.marker, time: cell.time, divider: cell.divider, left, right, center, pieces: [] };
+      rows.push(row);
+      if (cell.divider) {
+        bottom = Math.max(bottom, center);
+        row.center = y + lineHeight / 4;
         continue;
       }
 
-      if (line.startsWith('• ')) {
-        ctx.font = normalFont;
-        ctx.fillStyle = theme === 'xiaohongshu' ? 'red' : 'black';
-        ctx.fillText('•', x, y);
-        ctx.fillStyle = 'black';
-        x += adjustedFontSize;
-        line = line.substring(2);
-      } else if (/^\d+\./.test(line)) {
-        const match = line.match(/^(\d+)\./);
-        if (match) {
-          ctx.font = normalFont;
-          if (theme === 'xiaohongshu') ctx.fillStyle = 'red';
-          ctx.fillText(match[0], x, y);
-          ctx.fillStyle = 'black';
-          x += ctx.measureText(match[0]).width + 5;
-          line = line.substring(match[0].length + 1);
-        }
-      } else if (line.startsWith('[ ] ') || line.startsWith('[x] ')) {
-        ctx.strokeStyle = theme === 'xiaohongshu' ? 'red' : 'black';
-        ctx.lineWidth = 1;
-        const boxSize = adjustedFontSize * 0.8;
-        ctx.strokeRect(x, y + (adjustedLineHeight - boxSize) / 2, boxSize, boxSize);
-
-        if (line.startsWith('[x] ')) {
-          ctx.beginPath();
-          ctx.moveTo(x + boxSize * 0.2, y + adjustedLineHeight / 2);
-          ctx.lineTo(x + boxSize * 0.4, y + adjustedLineHeight / 2 + boxSize * 0.2);
-          ctx.lineTo(x + boxSize * 0.8, y + adjustedLineHeight / 2 - boxSize * 0.3);
-          ctx.stroke();
-        }
-
-        x += boxSize + 5;
-        line = line.substring(4);
-      } else if (line.startsWith('[r] ')) {
-        ctx.strokeStyle = 'red';
-        ctx.lineWidth = 1;
-        const boxSize = adjustedFontSize * 0.8;
-        ctx.strokeRect(x, y + (adjustedLineHeight - boxSize) / 2, boxSize, boxSize);
-        x += boxSize + 5;
-        line = line.substring(4);
-        ctx.fillStyle = 'red';
+      ctx.font = weight + ' ' + size + 'px ' + font;
+      let start = left;
+      if (cell.marker) {
+        start += cell.marker.startsWith('[') ? size * 1.3 : ctx.measureText(cell.marker).width + size * .5;
+      }
+      if (cell.time) {
+        row.timeX = start + (cell.marker ? size * .26 : 0);
+        start += size * 3.65;
+      }
+      if (start + size * 2 > right && cell.runs.length) {
+        center += lineHeight;
+        start = left;
       }
 
-      const tagRegex = /#(\S+)/g;
-      let tagMatch;
-      let lastIndex = 0;
-      let segments = [];
-
-      while ((tagMatch = tagRegex.exec(line)) !== null) {
-        if (tagMatch.index > lastIndex) {
-          segments.push({
-            text: line.substring(lastIndex, tagMatch.index),
-            format: 'normal'
-          });
-        }
-        segments.push({
-          text: tagMatch[0],
-          format: 'tag'
-        });
-        lastIndex = tagMatch.index + tagMatch[0].length;
-      }
-
-      if (lastIndex < line.length) {
-        segments.push({
-          text: line.substring(lastIndex),
-          format: 'normal'
-        });
-      }
-
-      if (segments.length === 0) {
-        let currentIndex = 0;
-        const regex = /(\*\*(.*?)\*\*)|(\*(.*?)\*)|(_(.+?)_)|(\{(.+?)\})/g;
-        let match;
-
-        while ((match = regex.exec(line)) !== null) {
-          if (match.index > currentIndex) {
-            segments.push({
-              text: line.substring(currentIndex, match.index),
-              format: 'normal'
-            });
+      let x = start;
+      for (const run of cell.runs) {
+        const bold = run.bold || (run.highlight && !hand);
+        const style = `${run.italic ? 'italic ' : ''}${bold ? 700 : weight} ${size}px ${font}`;
+        ctx.font = style;
+        const wrapped = wrapText(ctx, run.text, right - start, x - start);
+        for (const [i, line] of wrapped.entries()) {
+          if (i) {
+            x = start;
+            center += lineHeight;
           }
-
-          if (match[1]) {
-            segments.push({ text: match[2], format: 'bold' });
-          } else if (match[3]) {
-            segments.push({ text: match[4], format: 'italic' });
-          } else if (match[5]) {
-            segments.push({ text: match[6], format: 'underline' });
-          } else if (match[7]) {
-            segments.push({ text: match[8], format: 'red' });
-          }
-
-          currentIndex = match.index + match[0].length;
-        }
-
-        if (currentIndex < line.length) {
-          segments.push({
-            text: line.substring(currentIndex),
-            format: 'normal'
-          });
+          if (line.text) row.pieces.push({ ...run, ...line, style, x, center });
+          x += line.width;
         }
       }
-
-      if (segments.length === 0) {
-        segments.push({ text: line, format: 'normal' });
+      if (cell.amount) {
+        const style = `${weight} ${size}px ${font}`;
+        ctx.font = style;
+        const amountWidth = Math.min(columnWidth, ctx.measureText(cell.amount).width);
+        if (x + size * .3 + amountWidth > right) center += lineHeight;
+        row.pieces.push({ style, text: cell.amount, x: right - amountWidth, center, width: amountWidth });
       }
-
-      for (const segment of segments) {
-        switch (segment.format) {
-          case 'bold':
-            ctx.font = boldFont;
-            break;
-          case 'italic':
-            ctx.font = italicFont;
-            break;
-          case 'underline':
-            ctx.font = normalFont;
-            break;
-          case 'red':
-            ctx.font = normalFont;
-            ctx.fillStyle = 'red';
-            break;
-          case 'tag':
-            if (theme === 'xiaohongshu') {
-              ctx.font = normalFont;
-              ctx.fillStyle = 'red';
-              const tagWidth = ctx.measureText(segment.text).width;
-              const tagHeight = adjustedFontSize * 0.8;
-              const tagY = y + (adjustedLineHeight - tagHeight) / 2;
-              ctx.strokeStyle = 'red';
-              ctx.lineWidth = 1;
-              ctx.strokeRect(x, tagY, tagWidth + 6, tagHeight);
-              ctx.fillStyle = 'red';
-              x += 3;
-            } else {
-              ctx.font = normalFont;
-            }
-            break;
-          default:
-            ctx.font = normalFont;
-            break;
-        }
-
-        const textWidth = ctx.measureText(segment.text).width;
-
-        if (x + textWidth > canvasWidth - margin) {
-          y += adjustedLineHeight;
-          x = margin;
-        }
-
-        ctx.fillText(segment.text, x, y);
-
-        if (segment.format === 'underline') {
-          const metrics = ctx.measureText(segment.text);
-          const underlineY = y + adjustedFontSize - adjustedFontSize / 8;
-          ctx.beginPath();
-          ctx.moveTo(x, underlineY);
-          ctx.lineTo(x + metrics.width, underlineY);
-          ctx.stroke();
-        }
-
-        if (segment.format === 'tag' && theme === 'xiaohongshu') {
-          x += textWidth + 6;
-        } else {
-          x += textWidth;
-        }
-
-        if (segment.format === 'red') {
-          ctx.fillStyle = 'black';
-        }
-      }
-
-      if (lines[i].startsWith('[r] ')) {
-        ctx.fillStyle = 'black';
-      }
-
-      y += adjustedLineHeight;
-
-      if (y > canvasHeight - margin && i < lines.length - 1) {
-        this.addLog('警告：文本太长，部分内容可能无法显示');
-        ctx.fillStyle = 'red';
-        ctx.textAlign = 'center';
-        ctx.fillText('••• 内容过多，部分省略 •••', canvasWidth / 2, canvasHeight - margin / 2);
-        ctx.textAlign = 'start';
-        ctx.fillStyle = 'black';
-        return;
-      }
+      bottom = Math.max(bottom, center + lineHeight / 2);
     }
+    if (hand && !cells[0].divider) {
+      for (let rule = y + lineHeight; rule <= bottom; rule += lineHeight) rules.push(Math.round(rule));
+    }
+    y = bottom;
   }
+  return { ...page, header, top, rows, rules, fits: y <= ctx.canvas.height - margin / 2 };
+}
+
+function drawMarker(ctx, row, page) {
+  const { left, right, center, marker, time, timeX } = row;
+  const { size, font, theme } = page;
+  ctx.font = `600 ${size * .94}px ${font}`;
+  ctx.fillStyle = 'black';
+  if (time) ctx.fillText(time, timeX, center, Math.min(size * 3.2, right - timeX));
+  if (!marker) return;
+  if (!marker.startsWith('[')) {
+    ctx.fillText(marker, left, center, right - left);
+    return;
+  }
+
+  const checked = marker === '[x]';
+  const circle = theme === 'simple';
+  const side = Math.round(size * .81);
+  const x = left + side / 2;
+  ctx.beginPath();
+  ctx.lineWidth = Math.max(1, size * .08);
+  ctx.strokeStyle = marker === '[r]' ? 'red' : 'black';
+  if (circle) {
+    ctx.arc(x, center, side / 2, 0, Math.PI * 2);
+  } else {
+    ctx.roundRect(left, center - side / 2, side, side, side * .12);
+  }
+  ctx.fillStyle = checked && circle ? 'black' : 'white';
+  ctx.fill();
+  ctx.stroke();
+  if (checked) {
+    ctx.beginPath();
+    ctx.lineWidth = Math.max(1, size * .12);
+    ctx.strokeStyle = circle ? 'white' : 'red';
+    ctx.moveTo(x - side * .3, center);
+    ctx.lineTo(x - side * .06, center + side * .22);
+    ctx.lineTo(x + side * (circle ? .3 : .62), center - side * (circle ? .21 : .6));
+    ctx.stroke();
+  }
+}
+
+function drawPiece(ctx, piece, page) {
+  const { style, x, center, text, width, highlight, underline } = piece;
+  const { theme, size, hand, grid } = page;
+  ctx.font = style;
+  ctx.fillStyle = highlight && theme === 'simple' ? 'red' : 'black';
+  ctx.fillText(text, x, center, width);
+  if (hand) {
+    ctx.strokeStyle = 'black';
+    ctx.lineWidth = size * .038;
+    ctx.strokeText(text, x, center, width);
+  }
+
+  if (underline || (highlight && hand)) {
+    const y = center + size * .56;
+    ctx.beginPath();
+    ctx.lineWidth = Math.max(1, size * (highlight ? .1 : .06));
+    ctx.strokeStyle = highlight ? 'red' : 'black';
+    ctx.moveTo(x, y);
+    if (hand) {
+      ctx.quadraticCurveTo(x + width * .45, y - size * .13, x + width, y - size * .04);
+    } else {
+      ctx.lineTo(x + width, y);
+    }
+    ctx.stroke();
+  }
+  if (grid) {
+    const y = center - size * .61;
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.strokeStyle = 'white';
+    ctx.lineWidth = highlight ? 2 : 4;
+    ctx.strokeText(text, x, center, width);
+    if (highlight) {
+      ctx.fillStyle = page.markerInk;
+      ctx.beginPath();
+      ctx.moveTo(x - 2, y + 3);
+      ctx.lineTo(x + 3, y);
+      ctx.lineTo(x + width + 2, y + 1);
+      ctx.lineTo(x + width, y + size * 1.24);
+      ctx.lineTo(x - 2, y + size * 1.19);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function pattern(ctx, size, draw) {
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = size;
+  draw(tile.getContext('2d'));
+  return ctx.createPattern(tile, 'repeat');
+}
+
+function drawPage(ctx, page, scale) {
+  const { width, height } = ctx.canvas;
+  const { grid, hand, margin, top } = page;
+  ctx.clearRect(0, 0, width, height);
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  ctx.lineCap = 'round';
+  ctx.fillStyle = 'black';
+  for (const line of page.header) {
+    ctx.font = line.font;
+    ctx.fillText(line.text, line.x, line.y);
+  }
+  if (page.header.length && !grid && !hand) ctx.fillRect(margin, top - 4, page.width, 1);
+
+  if (grid) {
+    page.markerInk = pattern(ctx, 2, tile => {
+      tile.fillStyle = 'red';
+      tile.fillRect(0, 0, 1, 1);
+      tile.fillRect(1, 1, 1, 1);
+    });
+  }
+  for (const row of page.rows) {
+    if (row.divider) {
+      ctx.fillStyle = 'black';
+      ctx.fillRect(row.left, Math.round(row.center), row.right - row.left, 1);
+      continue;
+    }
+    drawMarker(ctx, row, page);
+    for (const piece of row.pieces) drawPiece(ctx, piece, page);
+  }
+
+  ctx.globalCompositeOperation = 'destination-over';
+  if (grid) {
+    const step = Math.max(3, Math.round(6 * scale));
+    ctx.fillStyle = pattern(ctx, step * 3, tile => {
+      for (let i = 0; i < 3; i++) {
+        tile.fillRect(i * step, 0, 1, 1);
+        tile.fillRect(0, i * step, 1, 1);
+      }
+    });
+    ctx.fillRect(0, 0, width, height);
+  } else if (hand) {
+    ctx.fillStyle = pattern(ctx, Math.max(3, Math.round(4 * scale)), tile => tile.fillRect(0, 0, 1, tile.canvas.height));
+    for (const y of page.rules) ctx.fillRect(margin, y, page.width, 1);
+  }
+  ctx.fillStyle = 'white';
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+
+  const pixels = ctx.getImageData(0, 0, width, height);
+  const data = pixels.data;
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = data[i] < 144 ? 0 : 255;
+    data[i + 1] = data[i + 2] = data[i + 1] < 144 ? 0 : 255;
+  }
+  ctx.putImageData(pixels, 0, 0);
+}
+
+function renderMemo(canvas, options) {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const scale = Math.min(canvas.width / 400, canvas.height / 300);
+  const lines = options.text.trimEnd().split('\n').map(line => {
+    const cells = line.split(/\s+\|\s+/);
+    return cells.length === 2 ? cells.map(cell => parseLine(cell, true)) : [parseLine(line)];
+  });
+  const minSize = Math.max(12, Math.round(14 * scale));
+  let size = Math.max(minSize, Math.round(options.fontSize * scale));
+  let page = layout(ctx, options, lines, size, scale);
+  while (!page.fits && size > minSize) {
+    size--;
+    page = layout(ctx, options, lines, size, scale);
+  }
+  drawPage(ctx, page, scale);
+  return page.fits;
 }

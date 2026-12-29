@@ -561,150 +561,234 @@ body.dark-mode .tool-button.active {
     font-weight: bold;
 }
 
-#memotext {
-    font-family: Arial, 'Microsoft YaHei', sans-serif;
-    padding: 8px;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-    resize: vertical;
-    min-height: 100px;
+.memo,
+.memo-editor,
+.memo-output {
+    min-width: 0;
 }
 
-#memotext:focus {
-    outline: none;
-    border-color: #007bff;
-    box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
+.memo-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+    gap: 16px;
+}
+
+.memo-editor,
+.memo-output {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.memo-options,
+.memo-title,
+.memo-actions,
+#memotheme {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.memo select {
+    padding: 6px;
+    margin: 0;
+    min-width: 0;
+}
+
+.memo-options select {
+    flex: 1 1 auto;
+}
+
+.memo-title input {
+    flex: 2 1 0;
+    min-width: 0;
+    margin: 0;
+}
+
+#memodate {
+    flex: 1 1 0;
+}
+
+.memo-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    background: white;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.memo-body:focus-within {
+    border-color: var(--primary-color);
 }
 
 .memo-toolbar {
-    margin-top: 8px;
     display: flex;
-    justify-content: space-between;
-    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 5px;
+    border-bottom: 1px solid #dee2e6;
 }
 
-fieldset:has(#memotext) .tool-button {
-    width: auto;
-    height: auto;
-    display: inline-block;
-    font-size: inherit;
-    margin-right: 5px;
-    padding: 5px 8px;
-    font-weight: bold;
-    border: 1px solid #ddd;
-    border-radius: 3px;
-    background-color: white;
+.memo-toolbar button {
+    min-width: 30px;
+    height: 30px;
+    margin: 0;
+    padding: 0 5px;
+    background: transparent;
+    color: inherit;
+    border: none;
+    font-size: 15px;
+}
+
+.memo-toolbar button:hover {
+    background-color: #80808020;
+}
+
+.memo-toolbar [data-memo-format="red"],
+.memo-toolbar [data-memo-format="redcheckbox"] {
+    color: #e52535;
+}
+
+#memotext {
+    flex: 1;
+    min-height: 150px;
+    padding: 10px 12px;
+    font: 15px/1.65 "Microsoft YaHei", sans-serif;
+    color: inherit;
+    background: none;
+    border: none;
+    outline: none;
+    resize: vertical;
+}
+
+#charcount {
+    align-self: flex-end;
+    margin: 0 10px 6px;
+    font-size: 12px;
+    color: #767676;
+}
+
+#memotheme label {
+    position: relative;
+    flex: 1;
+    min-width: 0;
     cursor: pointer;
-    transition: all 0.2s;
+    margin: 0;
+    border: 1px solid #ced4da;
+    border-radius: 6px;
+    padding: 4px;
+    text-align: center;
+    font-size: 13px;
 }
 
-fieldset:has(#memotext) .tool-button:hover {
-    background-color: #f0f0f0;
+#memotheme label:has(:checked) {
+    border-color: var(--primary-color);
+    box-shadow: inset 0 0 0 1px var(--primary-color);
+    color: var(--primary-color);
+    font-weight: bold;
+}
+
+#memotheme input {
+    position: absolute;
+    opacity: 0;
+}
+
+#memotheme label:has(:focus-visible) {
+    outline: 2px solid #86b7fe;
+    outline-offset: 1px;
+}
+
+#memotheme canvas {
+    display: block;
+    margin: 0 auto 2px;
+    width: 80px;
+    max-width: 100%;
 }
 
 #memo-preview {
-    margin-top: 15px;
-    background-color: #f9f9f9;
-    border-radius: 8px;
-    padding: 10px;
-    transition: all 0.3s ease;
+    display: grid;
+    place-items: center;
+    flex: 1;
 }
 
 #memo-preview-content {
-    overflow: auto;
-    max-height: 300px;
-}
-
-.xiaohongshu-theme {
-    border: 2px solid #ff2442;
-    border-radius: 10px;
-    padding: 15px;
-    background-color: white;
-}
-
-.xiaohongshu-title {
-    color: #ff2442;
-    text-align: center;
-    font-weight: bold;
-    margin-bottom: 15px;
-    padding-bottom: 10px;
-    border-bottom: 2px solid #ff2442;
-}
-
-.xiaohongshu-bullet {
-    color: #ff2442;
-    font-weight: bold;
-}
-
-.xiaohongshu-hr {
-    border: 0;
-    height: 2px;
-    background-color: #ff2442;
-    margin: 15px 0;
-}
-
-.xiaohongshu-tag {
-    display: inline-block;
-    background-color: #ffebee;
-    color: #ff2442;
-    padding: 3px 8px;
-    border-radius: 4px;
-    margin-right: 5px;
-    font-size: 0.9em;
-}
-
-.xiaohongshu-checkbox {
-    accent-color: #ff2442;
-}
-
-.elegant-theme {
-    border: 1px solid #000;
-    border-radius: 5px;
-    padding: 15px;
-    background-color: white;
-}
-
-.elegant-title {
-    border-bottom: 1px solid #000;
-    padding-bottom: 10px;
-    margin-bottom: 15px;
-}
-
-.highlight-theme {
-    border-left: 5px solid #ff2442;
-    padding: 15px;
-    background-color: white;
-}
-
-.highlight-title {
-    background-color: #000;
-    color: white;
-    padding: 5px 10px;
-    margin: -15px -15px 15px -15px;
-}
-
-#memo-preview input[type=checkbox] {
+    display: block;
     width: auto;
     height: auto;
-    margin: 0 4px 0 0;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    appearance: auto;
-    -webkit-appearance: checkbox;
-    vertical-align: middle;
+    max-width: 100%;
+    max-height: 400px;
+    box-shadow: 0 1px 5px #0002;
+    background: white;
 }
 
-#memo-preview input[type=checkbox]::before {
-    content: none;
+.memo-actions {
+    margin-top: 12px;
+    flex-wrap: wrap;
 }
 
-#memo-preview input[type=checkbox]:checked {
-    background: none;
+.memo-actions button {
+    margin: 0;
 }
 
-#memo-preview input[type=checkbox]:checked::before {
-    transform: none;
+#memo-status {
+    margin-right: auto;
+    font-size: 13px;
+}
+
+body.dark-mode .memo-body,
+body.dark-mode .memo-toolbar,
+body.dark-mode #memotheme label {
+    background: var(--dark-input-bg);
+    border-color: var(--dark-border);
+}
+
+body.dark-mode #memotheme label:has(:checked) {
+    color: #86b7fe;
+}
+
+body.dark-mode #charcount {
+    color: #aaa;
+}
+
+@media (max-width: 800px) {
+    .memo-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .memo-output {
+        width: min(400px, 100%);
+        justify-self: center;
+    }
+
+    #memotext {
+        font-size: 16px;
+    }
+
+    #memo-status {
+        order: -1;
+        width: 100%;
+    }
+
+    #clearmemobutton {
+        margin-right: auto;
+    }
+}
+
+@media (max-width: 380px) {
+    .memo-options,
+    .memo-title {
+        gap: 4px;
+    }
+
+    .memo select {
+        padding-inline: 2px;
+    }
+
+    #memodate {
+        flex: 1.5 1 0;
+    }
 }
 
 .gallery-item {

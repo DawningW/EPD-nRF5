@@ -11,7 +11,7 @@ const epdServiceUuid = '62750001-d828-918d-fb46-b6c11c675aec';
 
 let bleDevice, gattServer, inBootloader;
 let epdService, epdChar;
-let startTime, msgIndex;
+let startTime, statusTimer, msgIndex;
 let canvas, ctx, textDecoder;
 let paintManager, cropManager, memoManager;
 let rleSupport, debugMode;
@@ -132,7 +132,9 @@ export function write(cmd, data, withResponse = true) {
 }
 
 async function writeImage(data, step = 'bw') {
-  const chunkSize = document.getElementById('mtusize').value - 2;
+  const mtu = document.getElementById('mtusize');
+  if (!mtu.checkValidity()) throw new Error("MTU 必须是 4 到 255 之间的整数");
+  const chunkSize = mtu.valueAsNumber - 2;
   const interleavedCount = document.getElementById('interleavedcount').value;
   let noReplyCount = interleavedCount;
   let totalRleLength = 0;
@@ -167,13 +169,11 @@ async function writeImage(data, step = 'bw') {
       ,
       ...chunk,
     ];
-    if (noReplyCount > 0) {
-      await write(EpdCmd.WRITE_IMG, payload, false);
-      noReplyCount--;
-    } else {
-      await write(EpdCmd.WRITE_IMG, payload, true);
-      noReplyCount = interleavedCount;
+    const withResponse = noReplyCount <= 0;
+    if (!await write(EpdCmd.WRITE_IMG, payload, withResponse)) {
+      throw new Error(`${stepText} ${i + 1}/${totalChunks} 写入失败`);
     }
+    noReplyCount = withResponse ? interleavedCount : noReplyCount - 1;
   }
 }
 
@@ -272,52 +272,54 @@ async function sendimg() {
     if (!confirm("警告：颜色模式和驱动不匹配，是否继续？")) return;
   }
 
+  clearTimeout(statusTimer);
   startTime = new Date().getTime();
   const status = document.getElementById("status");
   status.parentElement.style.display = "block";
-
-  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const processedData = processImageData(imageData, ditherMode);
-
+  setStatus("正在初始化屏幕...");
   updateButtonStatus(true);
 
-  await write(EpdCmd.INIT);
+  try {
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const processedData = processImageData(imageData, ditherMode);
+    const isUC8159 = ['08', '09', '0e', '0f'].includes(selectedOption.value);
+    if (!await write(EpdCmd.INIT)) throw new Error("屏幕初始化指令写入失败");
 
-  if (ditherMode === 'threeColor') {
-    const halfLength = Math.floor(processedData.length / 2);
-    const blackWhiteData = processedData.slice(0, halfLength);
-    const redWhiteData = processedData.slice(halfLength);
-    if (['08', '09', '0e', '0f'].includes(epdDriverSelect.value)) {
-      await writeImage(convertUC8159(blackWhiteData, redWhiteData), 'bw');
-    } else {
-      await writeImage(blackWhiteData, 'bw');
-      await writeImage(redWhiteData, 'red');
-    }
-  } else if (ditherMode === 'blackWhiteColor') {
-    if (['08', '09', '0e', '0f'].includes(epdDriverSelect.value)) {
+    if (ditherMode === 'threeColor') {
+      const halfLength = Math.floor(processedData.length / 2);
+      const blackWhiteData = processedData.slice(0, halfLength);
+      const redWhiteData = processedData.slice(halfLength);
+      if (isUC8159) {
+        await writeImage(convertUC8159(blackWhiteData, redWhiteData), 'bw');
+      } else {
+        await writeImage(blackWhiteData, 'bw');
+        await writeImage(redWhiteData, 'red');
+      }
+    } else if (ditherMode === 'blackWhiteColor' && isUC8159) {
       const emptyData = new Uint8Array(processedData.length).fill(0xFF);
       await writeImage(convertUC8159(processedData, emptyData), 'bw');
-    } else {
+    } else if (['blackWhiteColor', 'fourColor', 'sixColor'].includes(ditherMode)) {
       await writeImage(processedData, 'bw');
+    } else {
+      throw new Error("当前固件不支持此颜色模式。");
     }
-  } else if (ditherMode === 'fourColor' || ditherMode === 'sixColor') {
-    await writeImage(processedData, 'bw');
-  } else {
-    addLog("当前固件不支持此颜色模式。");
+
+    if (!await write(EpdCmd.REFRESH)) throw new Error("屏幕刷新指令写入失败");
+
+    const sendTime = (new Date().getTime() - startTime) / 1000.0;
+    addLog(`发送完成！耗时: ${sendTime}s`);
+    setStatus(`发送完成！耗时: ${sendTime}s`);
+    addLog("屏幕刷新完成前请不要操作。");
+  } catch (error) {
+    const message = `发送失败：${error.message}`;
+    addLog(message);
+    setStatus(message);
+  } finally {
     updateButtonStatus();
-    return;
+    statusTimer = setTimeout(() => {
+      status.parentElement.style.display = "none";
+    }, 5000);
   }
-
-  await write(EpdCmd.REFRESH);
-  updateButtonStatus();
-
-  const sendTime = (new Date().getTime() - startTime) / 1000.0;
-  addLog(`发送完成！耗时: ${sendTime}s`);
-  setStatus(`发送完成！耗时: ${sendTime}s`);
-  addLog("屏幕刷新完成前请不要操作。");
-  setTimeout(() => {
-    status.parentElement.style.display = "none";
-  }, 5000);
 }
 
 function downloadDataArray() {
@@ -652,7 +654,7 @@ async function connect() {
 }
 
 function setStatus(statusText) {
-  document.getElementById("status").innerHTML = statusText;
+  document.getElementById("status").textContent = statusText;
 }
 
 export function addLog(logTXT, action = '') {
@@ -713,6 +715,7 @@ function updateImage() {
   const image = new Image();
   image.onload = function () {
     URL.revokeObjectURL(this.src);
+    if (memoManager.isActive()) return;
     if (image.width / image.height == canvas.width / canvas.height) {
       if (cropManager.isCropMode()) cropManager.exitCropMode();
       ctx.drawImage(image, 0, 0, image.width, image.height, 0, 0, canvas.width, canvas.height);
@@ -729,13 +732,14 @@ function updateImage() {
 function updateCanvasSize() {
   const selectedSizeName = document.getElementById('canvasSize').value;
   const selectedSize = canvasSizes.find(size => size.name === selectedSizeName);
-  const memoActive = memoManager?.isActive();
+  const memoActive = memoManager.isActive();
+  if (memoActive && canvas.width === selectedSize.width && canvas.height === selectedSize.height) return;
 
   canvas.width = selectedSize.width;
   canvas.height = selectedSize.height;
 
-  updateImage();
-  if (memoActive) memoManager.handleCanvasSizeChange(true);
+  if (!memoActive) updateImage();
+  memoManager.handleCanvasSizeChange();
 }
 
 function updateDitcherOptions() {
@@ -778,6 +782,7 @@ function rotateCanvas() {
   paintManager.clearElements(); // Clear stored text positions and line segments
   paintManager.saveToHistory(); // Save rotated canvas to history
   memoManager?.deactivate();
+  memoManager.handleCanvasSizeChange();
 }
 
 function clearCanvas() {
@@ -817,6 +822,7 @@ function convertDithering() {
 }
 
 function applyDither() {
+  if (memoManager.isActive()) return;
   cropManager.finishCrop(() => convertDithering());
 }
 

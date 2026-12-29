@@ -65,82 +65,85 @@
 				</div>
 			</div>
 		</fieldset>
-		<fieldset>
+		<fieldset class="memo">
 			<legend>备忘录</legend>
-			<div class="flex-container">
-				<div class="flex-group" style="width: 100%;">
-					<label for="memofontsize">字体大小:</label>
-					<select id="memofontsize">
-						<option value="16">小(16)</option>
-						<option value="24" selected>中(24)</option>
-						<option value="32">大(32)</option>
-					</select>
-					<label for="memofont">字体:</label>
-					<select id="memofont">
-						<option value="Arial">Arial</option>
-						<option value="sans-serif">Sans-serif</option>
-						<option value="monospace">等宽</option>
-						<option value="SimSun">宋体</option>
-						<option value="SimHei">黑体</option>
-						<option value="Microsoft YaHei" selected>微软雅黑</option>
-					</select>
-					<label for="memotemplate">模板:</label>
-					<select id="memotemplate">
-						<option value="">选择模板...</option>
-						<option value="todo">待办事项</option>
-						<option value="notes">会议笔记</option>
-						<option value="shopping">购物清单</option>
-						<option value="xiaohongshu">小红书风格</option>
-					</select>
-				</div>
-				<div class="flex-group" style="width: 100%;">
-					<label for="memotheme">主题风格:</label>
-					<select id="memotheme">
-						<option value="simple">简约风格</option>
-						<option value="xiaohongshu" selected>小红书风格</option>
-						<option value="elegant">优雅边框</option>
-						<option value="highlight">重点标记</option>
-					</select>
-				</div>
-				<div class="flex-group" style="width: 100%;">
-					<button type="button" class="tool-button" data-memo-format="bold" title="粗体">B</button>
-					<button type="button" class="tool-button" data-memo-format="italic" title="斜体">I</button>
-					<button type="button" class="tool-button" data-memo-format="underline" title="下划线">U</button>
-					<button type="button" class="tool-button" data-memo-format="red" title="红色文字" style="color: red;">R</button>
-					<button type="button" class="tool-button" data-memo-format="bullet" title="项目符号">•</button>
-					<button type="button" class="tool-button" data-memo-format="number" title="编号列表">1.</button>
-					<button type="button" class="tool-button" data-memo-format="checkbox" title="复选框">☐</button>
-					<button type="button" class="tool-button" data-memo-format="redcheckbox" title="红色复选框" style="color: red;">☐</button>
-					<button type="button" class="tool-button" data-memo-format="today" title="插入日期">📅</button>
-					<button type="button" class="tool-button" data-memo-format="line" title="分隔线">―</button>
-				</div>
-				<div class="flex-group" style="width: 100%;">
-					<label for="memotitle">标题:</label>
-					<input type="text" id="memotitle" placeholder="备忘录标题（可选）" style="width: 60%;">
-					<select id="titleposition" style="width: 30%;">
-						<option value="top">顶部居中</option>
-						<option value="top-left">顶部靠左</option>
-						<option value="top-right">顶部靠右</option>
-					</select>
-				</div>
-				<div class="flex-group" style="width: 100%; position: relative;">
-					<textarea id="memotext" rows="5" style="width: 100%;" placeholder="请在此输入备忘录内容..."></textarea>
-					<div style="text-align: right; font-size: 12px; color: #666;">
+			<div class="memo-layout">
+				<div class="memo-editor">
+					<div class="memo-options">
+						<select id="memotemplate" aria-label="内容模板">
+							<option value="" selected disabled>选择模板</option>
+							<option value="todo">待办事项</option>
+							<option value="notes">会议笔记</option>
+							<option value="shopping">购物清单</option>
+							<option value="message">日常留言</option>
+						</select>
+						<select id="memofont" aria-label="字体">
+							<option value="" selected>主题字体</option>
+							<option value="Arial">Arial</option>
+							<option value="sans-serif">Sans-serif</option>
+							<option value="monospace">等宽</option>
+							<option value="SimSun">宋体</option>
+							<option value="SimHei">黑体</option>
+							<option value="Microsoft YaHei">微软雅黑</option>
+						</select>
+						<select id="memofontsize" aria-label="字体大小">
+							<option value="16">小(16)</option>
+							<option value="24" selected>中(24)</option>
+							<option value="32">大(32)</option>
+						</select>
+					</div>
+					<div class="memo-title">
+						<input type="text" id="memotitle" aria-label="标题" placeholder="标题（可选）">
+						<select id="titleposition" aria-label="标题位置">
+							<option value="top-left" selected>居左</option>
+							<option value="top">居中</option>
+							<option value="top-right">居右</option>
+						</select>
+						<input type="text" id="memodate" aria-label="日期或备注" placeholder="日期或备注">
+					</div>
+					<div class="memo-body">
+						<div class="memo-toolbar" role="group" aria-label="正文格式">
+							<button type="button" data-memo-format="bold" title="粗体"><b>B</b></button>
+							<button type="button" data-memo-format="italic" title="斜体"><i>I</i></button>
+							<button type="button" data-memo-format="underline" title="下划线"><u>U</u></button>
+							<button type="button" data-memo-format="red" title="标记重点">重点</button>
+							<button type="button" data-memo-format="bullet" title="项目符号">•</button>
+							<button type="button" data-memo-format="number" title="编号列表">1.</button>
+							<button type="button" data-memo-format="checkbox" title="待办">☐</button>
+							<button type="button" data-memo-format="checked" title="已完成">☑</button>
+							<button type="button" data-memo-format="redcheckbox" title="红色复选框">☐</button>
+							<button type="button" data-memo-format="today" title="插入日期">日期</button>
+							<button type="button" data-memo-format="line" title="分隔线">―</button>
+						</div>
+						<textarea id="memotext" rows="7" aria-label="备忘录正文" placeholder="写下备忘，或选择上方模板"></textarea>
 						<span id="charcount">0/1024</span>
 					</div>
 				</div>
-				<div class="flex-group">
-					<button id="clearmemobutton" type="button" class="secondary">清空</button>
-					<button id="previewmemobutton" type="button" class="secondary">预览效果</button>
-					<button id="sendmemobutton" type="button" class="primary">发送备忘录</button>
+				<div class="memo-output">
+					<div id="memotheme" role="radiogroup" aria-label="主题风格">
+						<label>
+							<input type="radio" name="memotheme" value="xiaohongshu" checked>
+							<canvas width="400" height="300" aria-hidden="true"></canvas>小红书
+						</label>
+						<label>
+							<input type="radio" name="memotheme" value="simple">
+							<canvas width="400" height="300" aria-hidden="true"></canvas>简约
+						</label>
+						<label>
+							<input type="radio" name="memotheme" value="handwritten">
+							<canvas width="400" height="300" aria-hidden="true"></canvas>手笺
+						</label>
+					</div>
+					<div id="memo-preview">
+						<canvas id="memo-preview-content" width="400" height="300" aria-label="备忘录预览"></canvas>
+					</div>
 				</div>
-				<div class="flex-group" style="width: 100%; margin-top: 10px; font-size: 0.9em;">
-					<span style="color: #666;">提示: 点击"预览效果"可同时渲染到画布，点击"发送备忘录"将发送到墨水屏</span>
-				</div>
-				<div id="memo-preview" style="display: none; margin-top: 10px; border: 1px solid #ddd; padding: 10px; width: 100%;">
-					<h4>预览效果</h4>
-					<div id="memo-preview-content"></div>
-				</div>
+			</div>
+			<div class="memo-actions">
+				<button id="clearmemobutton" type="button" class="secondary">清空</button>
+				<span id="memo-status" role="status"></span>
+				<button id="previewmemobutton" type="button" class="secondary">应用到画布</button>
+				<button id="sendmemobutton" type="button" class="primary">发送备忘录</button>
 			</div>
 		</fieldset>
 		<fieldset>
@@ -214,7 +217,7 @@
 			<div class="flex-container options">
 				<div class="flex-group debug">
 					<label for="mtusize">MTU:</label>
-					<input type="number" id="mtusize" value="20" min="0" max="255">
+					<input type="number" id="mtusize" value="20" min="4" max="255" required>
 					<label for="interleavedcount">确认间隔:</label>
 					<input type="number" id="interleavedcount" value="50" min="0" max="500">
 				</div>
